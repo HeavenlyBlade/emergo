@@ -29,7 +29,8 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as ImagePicker from 'expo-image-picker';
 import * as Notifications from 'expo-notifications';
-import { Timestamp } from 'firebase/firestore';
+import { Timestamp, doc, updateDoc } from 'firebase/firestore';
+import { db } from '../services/firebase';
 import { useAuth } from '../hooks/useAuth';
 import { useLocation } from '../hooks/useLocation';
 import { submitEmergencyAlert, subscribeToMyIncidents } from '../services/incidentService';
@@ -61,6 +62,9 @@ export default function AlertScreen() {
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
   const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
+  const [profileModalVisible, setProfileModalVisible] = useState(false);
+  const [editingName, setEditingName] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
   const prevStatusMapRef = useRef<Record<string, string>>({});
   const notifiedIdsRef = useRef<Set<string>>(new Set());
   const notifiedLoadedRef = useRef<Promise<void> | null>(null);
@@ -288,26 +292,63 @@ export default function AlertScreen() {
     );
   };
 
+  // ─── Profile handlers ───────────────────────────────────────────────────────
+  const handleOpenProfile = () => {
+    setEditingName(userDoc?.displayName ?? '');
+    setProfileModalVisible(true);
+  };
+
+  const handleSaveProfile = async () => {
+    if (!uid || !editingName.trim()) return;
+    setSavingProfile(true);
+    try {
+      await updateDoc(doc(db, 'users', uid), { displayName: editingName.trim() });
+      setProfileModalVisible(false);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Could not save profile.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  // ─── Avatar initials helper ─────────────────────────────────────────────────
+  const getInitials = (name?: string) => {
+    if (!name) return '?';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0][0].toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  };
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      {/* Top Bar with Upper-Right Verification Notification Bell */}
+      {/* Top Bar: Brand | Profile Avatar | Notifications */}
       <View style={styles.topUtilityBar}>
         <Text style={styles.topBrand}>Emergo</Text>
-        <TouchableOpacity
-          style={styles.notifBellBtn}
-          onPress={handleOpenNotifications}
-          activeOpacity={0.75}
-          accessibilityLabel="Verification Notifications"
-        >
-          <Text style={styles.notifBellIcon}>Notifications</Text>
-          {unreadCount > 0 && (
-            <View style={styles.notifBadge}>
-              <Text style={styles.notifBadgeText}>
-                {unreadCount > 9 ? '9+' : unreadCount}
-              </Text>
-            </View>
-          )}
-        </TouchableOpacity>
+        <View style={styles.topRightRow}>
+          <TouchableOpacity
+            style={styles.avatarBtn}
+            onPress={handleOpenProfile}
+            activeOpacity={0.75}
+            accessibilityLabel="View or edit profile"
+          >
+            <Text style={styles.avatarText}>{getInitials(userDoc?.displayName)}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.notifBellBtn}
+            onPress={handleOpenNotifications}
+            activeOpacity={0.75}
+            accessibilityLabel="Verification Notifications"
+          >
+            <Text style={styles.notifBellIcon}>Notifications</Text>
+            {unreadCount > 0 && (
+              <View style={styles.notifBadge}>
+                <Text style={styles.notifBadgeText}>
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Center Upper Section: Alert Status, Responder Locations Button & Admin Message */}
@@ -381,17 +422,6 @@ export default function AlertScreen() {
             </Text>
           </View>
         )}
-      </View>
-
-      {/* Header */}
-      <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.greeting}>{userDoc?.displayName ?? '...'}</Text>
-          <View style={styles.roleBadge}>
-            <Text style={styles.roleBadgeText}>Resident</Text>
-          </View>
-        </View>
-        <Text style={styles.subtitle}>Barangay Marketview</Text>
       </View>
 
       {/* GPS Coordinates Card */}
@@ -607,6 +637,93 @@ export default function AlertScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Profile Modal */}
+      <Modal
+        visible={profileModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setProfileModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>My Profile</Text>
+              <TouchableOpacity
+                onPress={() => setProfileModalVisible(false)}
+                style={styles.modalCloseBtn}
+              >
+                <Text style={styles.modalCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Avatar */}
+            <View style={styles.profileAvatarLarge}>
+              <Text style={styles.profileAvatarLargeText}>
+                {getInitials(userDoc?.displayName)}
+              </Text>
+            </View>
+
+            {/* Display Name (editable) */}
+            <View style={styles.profileField}>
+              <Text style={styles.profileFieldLabel}>Display Name</Text>
+              <TextInput
+                style={styles.profileInput}
+                value={editingName}
+                onChangeText={setEditingName}
+                placeholder="Enter your name"
+                placeholderTextColor="#9CA3AF"
+                maxLength={60}
+                autoCapitalize="words"
+              />
+            </View>
+
+            {/* Phone Number (read-only) */}
+            <View style={styles.profileField}>
+              <Text style={styles.profileFieldLabel}>Phone Number</Text>
+              <View style={styles.profileReadOnly}>
+                <Text style={styles.profileReadOnlyText}>
+                  {userDoc?.phoneNumber ?? uid ?? '—'}
+                </Text>
+                <Text style={styles.profileReadOnlyHint}>Cannot be changed</Text>
+              </View>
+            </View>
+
+            {/* Role (read-only) */}
+            <View style={styles.profileField}>
+              <Text style={styles.profileFieldLabel}>Role</Text>
+              <View style={styles.profileRoleBadge}>
+                <Text style={styles.profileRoleBadgeText}>Resident</Text>
+              </View>
+            </View>
+
+            {/* Barangay (read-only) */}
+            <View style={styles.profileField}>
+              <Text style={styles.profileFieldLabel}>Barangay</Text>
+              <View style={styles.profileReadOnly}>
+                <Text style={styles.profileReadOnlyText}>Barangay Marketview</Text>
+              </View>
+            </View>
+
+            {/* Save button */}
+            <TouchableOpacity
+              style={[
+                styles.profileSaveBtn,
+                (!editingName.trim() || savingProfile) && styles.profileSaveBtnDisabled,
+              ]}
+              onPress={handleSaveProfile}
+              disabled={!editingName.trim() || savingProfile}
+              activeOpacity={0.8}
+            >
+              {savingProfile ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Text style={styles.profileSaveBtnText}>Save Changes</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -647,6 +764,110 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#888',
     marginTop: 4,
+  },
+  /* ── NEW: profile avatar in top bar ── */
+  topRightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  avatarBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#D32F2F',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  /* ── Profile modal ── */
+  profileAvatarLarge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#D32F2F',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    marginBottom: 20,
+  },
+  profileAvatarLargeText: {
+    color: '#fff',
+    fontSize: 26,
+    fontWeight: '800',
+  },
+  profileField: {
+    gap: 4,
+    marginBottom: 14,
+  },
+  profileFieldLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#6B7280',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  profileInput: {
+    borderWidth: 1.5,
+    borderColor: '#D1D5DB',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: '#111',
+    backgroundColor: '#fff',
+  },
+  profileReadOnly: {
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: '#F9FAFB',
+    gap: 2,
+  },
+  profileReadOnlyText: {
+    fontSize: 15,
+    color: '#374151',
+    fontWeight: '500',
+  },
+  profileReadOnlyHint: {
+    fontSize: 11,
+    color: '#9CA3AF',
+  },
+  profileRoleBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#EFF6FF',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  profileRoleBadgeText: {
+    fontSize: 13,
+    color: '#1D4ED8',
+    fontWeight: '700',
+  },
+  profileSaveBtn: {
+    marginTop: 6,
+    backgroundColor: '#D32F2F',
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  profileSaveBtnDisabled: {
+    opacity: 0.5,
+  },
+  profileSaveBtnText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '700',
   },
   locationCard: {
     backgroundColor: '#F0FDF4',
