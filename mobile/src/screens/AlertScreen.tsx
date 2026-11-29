@@ -320,7 +320,12 @@ export default function AlertScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.screen}>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+      >
       {/* Top Bar: Brand | Profile Avatar | Notifications */}
       <View style={styles.topUtilityBar}>
         <Text style={styles.topBrand}>Emergo</Text>
@@ -524,24 +529,6 @@ export default function AlertScreen() {
         </Text>
       </View>
 
-      {/* Alert button */}
-      <TouchableOpacity
-        style={[styles.alertButton, submitting && styles.alertButtonDisabled]}
-        onPress={handleSendAlert}
-        disabled={submitting}
-        activeOpacity={0.85}
-      >
-        {submitting ? (
-          <ActivityIndicator size="large" color="#fff" />
-        ) : (
-          <>
-            <Text style={styles.alertIcon}>!</Text>
-            <Text style={styles.alertButtonText}>SEND EMERGENCY ALERT</Text>
-            <Text style={styles.alertButtonSub}>Tap to send your location to officials</Text>
-          </>
-        )}
-      </TouchableOpacity>
-
       {/* Recent alerts */}
       {incidents.length > 0 && (
         <View style={styles.section}>
@@ -725,45 +712,52 @@ export default function AlertScreen() {
         </View>
       </Modal>
     </ScrollView>
+
+    {/* Sticky Emergency Alert Footer — always visible without scrolling */}
+    <View style={styles.stickyFooter}>
+      <TouchableOpacity
+        style={[styles.alertButton, submitting && styles.alertButtonDisabled]}
+        onPress={handleSendAlert}
+        disabled={submitting}
+        activeOpacity={0.85}
+      >
+        {submitting ? (
+          <ActivityIndicator size="small" color="#fff" />
+        ) : (
+          <>
+            <Text style={styles.alertButtonText}>!  SEND EMERGENCY ALERT</Text>
+            <Text style={styles.alertButtonSub}>Tap to send your location to officials</Text>
+          </>
+        )}
+      </TouchableOpacity>
+    </View>
+  </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: '#fff',
+  },
+  scrollView: {
+    flex: 1,
+  },
   container: {
     flexGrow: 1,
     backgroundColor: '#fff',
     paddingTop: Platform.OS === 'android' ? 56 : 44,
     paddingHorizontal: 20,
-    paddingBottom: 40,
-    gap: 16,
+    paddingBottom: 20,
+    gap: 14,
   },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-  },
-  greeting: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#111',
-  },
-  roleBadge: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 20,
-    paddingHorizontal: 10,
-    paddingVertical: 2,
-    alignSelf: 'flex-start',
-    marginTop: 4,
-  },
-  roleBadgeText: {
-    fontSize: 11,
-    color: '#1D4ED8',
-    fontWeight: '600',
-  },
-  subtitle: {
-    fontSize: 13,
-    color: '#888',
-    marginTop: 4,
+  stickyFooter: {
+    backgroundColor: '#fff',
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: Platform.OS === 'android' ? 16 : 24,
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
   },
   /* ── NEW: profile avatar in top bar ── */
   topRightRow: {
@@ -953,19 +947,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#D32F2F',
     width: '100%',
     borderRadius: 12,
-    paddingVertical: 24,
+    paddingVertical: 14,
     alignItems: 'center',
-    gap: 6,
+    gap: 3,
     shadowColor: '#D32F2F',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 10,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 6,
   },
   alertButtonDisabled: { opacity: 0.6 },
-  alertIcon: { fontSize: 52, fontWeight: '900', color: '#fff' },
-  alertButtonText: { color: '#fff', fontSize: 20, fontWeight: '800', letterSpacing: 1 },
-  alertButtonSub: { color: 'rgba(255,255,255,0.8)', fontSize: 13 },
+  alertButtonText: { color: '#fff', fontSize: 18, fontWeight: '800', letterSpacing: 1 },
+  alertButtonSub: { color: 'rgba(255,255,255,0.85)', fontSize: 12 },
   section: { width: '100%', gap: 8, marginTop: 8 },
   sectionTitle: { fontSize: 16, fontWeight: '700', color: '#111' },
   incidentCard: {
