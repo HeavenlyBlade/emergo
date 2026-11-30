@@ -143,14 +143,33 @@ export async function signInWithPhonePassword(
 
 export async function saveProfileAndPassword(
   uid: string,
-  displayName: string,
+  lastName: string,
+  firstName: string,
+  username: string,
   password: string
 ): Promise<void> {
   await ensureAnonymousAuth();
+
+  // Check username uniqueness (case-insensitive — stored lowercase)
+  const normalizedUsername = username.trim().toLowerCase();
+  const usernameQuery = query(
+    collection(db, 'users'),
+    where('username', '==', normalizedUsername),
+    limit(1)
+  );
+  const usernameSnap = await getDocs(usernameQuery);
+  if (!usernameSnap.empty && usernameSnap.docs[0].id !== uid) {
+    throw new Error('Username already taken.');
+  }
+
   const { hash, salt } = await hashPassword(password);
+  const displayName = `${lastName.trim()}, ${firstName.trim()}`;
   const userRef = doc(db, 'users', uid);
   await updateDoc(userRef, {
-    displayName: displayName.trim(),
+    displayName,
+    firstName: firstName.trim(),
+    lastName: lastName.trim(),
+    username: normalizedUsername,
     passwordHash: hash,
     passwordSalt: salt,
   });

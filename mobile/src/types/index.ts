@@ -34,6 +34,8 @@ export interface UserDocument {
   username?: string;         // dashboard login (officials/tanods only)
   passwordHash?: string;     // PBKDF2-SHA256 hex
   passwordSalt?: string;     // 16-byte hex salt
+  firstName?: string;
+  lastName?: string;
 }
 
 /**
