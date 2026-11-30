@@ -1,0 +1,14 @@
+# Credentials — never commit these
+.env
+*.env
+service-account.json
+
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+
+# Expo
+.expo/

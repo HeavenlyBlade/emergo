@@ -56,13 +56,21 @@ async function generateCode(): Promise<string> {
 }
 
 export async function generateAndSendOtp(phoneNumber: string): Promise<void> {
+  const otpRef = doc(db, 'otp_codes', phoneNumber.replace(/\+/g, '').replace(/\s/g, ''));
+
+  // Server-side resend throttle — prevent OTP spam / SMS cost abuse
+  const existing = await getDoc(otpRef);
+  if (existing.exists()) {
+    const created = existing.data().createdAt as Timestamp | undefined;
+    if (created && Date.now() - created.toDate().getTime() < 60_000) {
+      throw new Error('Please wait at least 1 minute before requesting a new code.');
+    }
+  }
+
   const code = await generateCode();
   const expiresAt = new Date();
   expiresAt.setMinutes(expiresAt.getMinutes() + OTP_EXPIRY_MINUTES);
 
-  // Store in Firestore — keyed by phone number (normalized: +639...)
-  // attempts starts at 0; incremented on each failed verification attempt.
-  const otpRef = doc(db, 'otp_codes', phoneNumber.replace(/\+/g, '').replace(/\s/g, ''));
   await setDoc(otpRef, {
     code,
     phoneNumber,

@@ -42,8 +42,11 @@ export async function submitEmergencyAlert(
   photoBase64?: string
 ): Promise<string> {
   await ensureAnonymousAuth();
-  // If the device is offline, the Firestore addDoc call below will throw
-  // and the caller (AlertScreen) will display the error to the user.
+
+  // Service-layer validation (defense-in-depth — UI also validates)
+  if (photoBase64 && photoBase64.length > 900 * 1024) {
+    throw new Error('Photo is too large. Please use a smaller image.');
+  }
 
   // H4 fix: rate limit — prevent submitting more than one alert every 5 minutes
   // Query by reportedBy only (single-field index) and filter in JS so it never
@@ -78,7 +81,7 @@ export async function submitEmergencyAlert(
     reportedAt: serverTimestamp(),
     reportedBy: uid,
     location: new GeoPoint(coords.latitude, coords.longitude),
-    description: description?.trim() ?? '',
+    description: (description?.trim() ?? '').slice(0, 500),
     severity: severity ?? 'moderate',
     ...(photoBase64 ? { photoBase64 } : {}),
   });

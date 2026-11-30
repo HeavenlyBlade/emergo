@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ─── Emergo Firestore Security Rules ─────────────────────────────────────────
-// v3 — mobile operations open, dashboard requires Firebase Auth
+// v4 — field-level protections added based on security audit (2025)
 //
 // Deploy with: firebase deploy --only firestore:rules
 // (run from the dashboard/ directory where firebase.json lives)
@@ -9,9 +9,6 @@ rules_version = '2';
 // Two clients share this database:
 //   Mobile app  — unauthenticated (no Firebase Auth SDK); uses phone/OTP identity
 //   Dashboard   — anonymous Firebase Auth; uses username/password identity
-//
-// Design principle: mobile operations are open where the OTP flow is the
-// security gate. Dashboard reads/writes require Firebase Auth (request.auth != null).
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -25,40 +22,44 @@ service cloud.firestore {
     }
 
     // ─── incidents ────────────────────────────────────────────────────────────
-    // Mobile: residents create incidents without auth (OTP login is the gate).
-    // Dashboard: reads and updates require Firebase Auth (anonymous session).
+    // create: mobile only — status must start as 'unverified' (prevents fake pre-verified alerts)
+    // read:   open — mobile needs to query own incidents for rate-limit check
+    // update: dashboard auth required (verify/resolve actions)
 
     match /incidents/{incidentId} {
-      allow create: if true;           // mobile — OTP-verified resident
-      allow read:   if true;           // mobile reads (rate-limit check, subscribeToMyIncidents)
+      allow create: if request.resource.data.status == 'unverified';
+      allow read:   if true;
       allow update: if request.auth != null
                     || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['respondersOnTheWay']);
       allow delete: if false;
     }
 
     // ─── users ───────────────────────────────────────────────────────────────
-    // Mobile: residents create and update their own doc without auth.
-    // Dashboard: reads require Firebase Auth.
+    // read:   open — mobile needs to look up own doc and check usernames
+    // create: open — mobile creates resident doc on first OTP verification
+    // update: mobile may update profile fields only — role, passwordHash, passwordSalt
+    //         are blocked without Firebase Auth to prevent role escalation and
+    //         credential overwrite attacks
+    // delete: dashboard auth required
 
     match /users/{userId} {
-      allow read:   if request.auth != null;  // dashboard reads
-      allow read:   if true;                  // mobile reads (checkUserExists, getUserDocument)
-      allow create: if true;                  // mobile first-login doc creation
-      allow update: if true;                  // mobile profile updates (displayName, pushToken)
-                                              // role field is never sent by mobile clients
-      allow delete: if request.auth != null;     // dashboard admin only (isAdmin is enforced in UI; request.auth.uid is anonymous)
+      allow read:   if true;
+      allow create: if true;
+      allow update: if request.auth != null
+        || !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['role', 'passwordHash', 'passwordSalt']);
+      allow delete: if request.auth != null;
     }
 
     // ─── otp_codes ───────────────────────────────────────────────────────────
-    // Fully open — short-lived codes, brute-force protected in service layer.
+    // Fully open — short-lived (10 min), single-use, brute-force protected (5 attempts).
+    // Long-term fix: move OTP generation to a Cloud Function.
 
     match /otp_codes/{phoneUid} {
       allow read, write, delete: if true;
     }
 
-    // ─── tanod_locations & responder_locations ──────────────────────────────
-    // Responders and officials broadcast location.
-    // Dashboard and mobile clients read locations.
+    // ─── tanod_locations & responder_locations ────────────────────────────────
 
     match /tanod_locations/{userId} {
       allow write:  if true;
