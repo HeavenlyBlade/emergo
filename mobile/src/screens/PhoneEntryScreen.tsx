@@ -70,13 +70,20 @@ export default function PhoneEntryScreen({ navigation, onAuthSuccess }: Props) {
         onAuthSuccess();
       } catch (error: any) {
         const code = error?.code ?? '';
-        if (code === 'auth/network-request-failed' || error?.message?.includes('network')) {
+        const msg = error?.message ?? '';
+        const isOffline =
+          code === 'auth/network-request-failed' ||
+          code === 'unavailable' ||
+          msg.includes('network') ||
+          msg.includes('offline') ||
+          msg.includes('client is offline');
+        if (isOffline) {
           Alert.alert(
             'No Internet Connection',
             'Could not reach the server. Please check your internet connection and try again.'
           );
         } else {
-          Alert.alert('Login failed', error?.message ?? 'Incorrect phone number or password.');
+          Alert.alert('Login failed', msg || 'Incorrect phone number or password.');
         }
       } finally {
         setLoading(false);
@@ -101,7 +108,14 @@ export default function PhoneEntryScreen({ navigation, onAuthSuccess }: Props) {
       navigation.navigate('OtpVerify', { phoneNumber: fullNumber, mode: 'register' });
     } catch (error: any) {
       const code = error?.code ?? '';
-      if (code === 'auth/network-request-failed' || error?.message?.includes('network')) {
+      const msg = error?.message ?? '';
+      const isOffline =
+        code === 'auth/network-request-failed' ||
+        code === 'unavailable' ||
+        msg.includes('network') ||
+        msg.includes('offline') ||
+        msg.includes('client is offline');
+      if (isOffline) {
         Alert.alert(
           'No Internet Connection',
           'Could not reach the server. Please check your internet connection and try again.'
@@ -109,7 +123,7 @@ export default function PhoneEntryScreen({ navigation, onAuthSuccess }: Props) {
       } else {
         Alert.alert(
           'Could not send code',
-          error?.message ?? 'Failed to send verification code. Please try again.'
+          msg || 'Failed to send verification code. Please try again.'
         );
       }
     } finally {
