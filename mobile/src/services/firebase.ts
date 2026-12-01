@@ -8,7 +8,7 @@
  */
 
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getFirestore } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, memoryLocalCache } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey:            process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
@@ -20,7 +20,14 @@ const firebaseConfig = {
 };
 
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
-export const db = getFirestore(app);
+
+// Use memory-only cache (no persistence) — the app is online-only.
+// This prevents "client is offline" errors on cold start when Firestore's
+// default IndexedDB/SQLite persistence layer hasn't loaded yet.
+export const db = getApps().length === 1
+  ? initializeFirestore(app, { localCache: memoryLocalCache() })
+  : getFirestore(app);
+
 export default app;
 
 // No-op — kept so existing callers don't need changes.
