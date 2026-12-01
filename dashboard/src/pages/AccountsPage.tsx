@@ -116,7 +116,9 @@ export default function AccountsPage() {
     }
     setSaving(true);
     try {
-      const uid = `user_${form.username.trim().toLowerCase()}`;
+      // Use a random UUID for official/admin UIDs — prevents attackers from
+      // guessing document IDs (M4 fix from security audit).
+      const uid = `user_${crypto.randomUUID()}`;
       const { hash: passwordHash, salt: passwordSalt } = await hashPassword(form.password);
       await setDoc(doc(db, 'users', uid), {
         role: effectiveRole,

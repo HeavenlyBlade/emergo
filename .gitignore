@@ -12,3 +12,8 @@ build/
 
 # Expo
 .expo/
+
+# Deploy scripts and result files (local tooling only)
+*.ps1
+deploy-*.txt
+*-result.txt
