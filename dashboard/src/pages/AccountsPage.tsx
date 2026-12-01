@@ -98,8 +98,8 @@ export default function AccountsPage() {
         toast.error('Enter a valid PH mobile number for the responder (e.g. +639171234567 or 09171234567).');
         return;
       }
-      if (!form.password.trim() || form.password.length < 6) {
-        toast.error('Password (min. 6 characters) is required for mobile app login.');
+      if (!form.password.trim()) {
+        toast.error('Password is required for mobile app login.');
         return;
       }      const pwErr = validatePassword(form.password);
       if (pwErr) { toast.error(pwErr); return; }
