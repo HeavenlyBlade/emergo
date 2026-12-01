@@ -111,12 +111,10 @@ export default function DisplayNameSetupScreen({ route, onAuthSuccess }: Props) 
       }
       onAuthSuccess();
     } catch (error: any) {
-      const isNetwork =
-        error?.code === 'auth/network-request-failed' ||
-        error?.message?.includes('network');
+      const offline = error?.code === 'auth/network-request-failed' || error?.code === 'unavailable';
       Alert.alert(
-        isNetwork ? 'No Internet Connection' : 'Could not save',
-        isNetwork
+        offline ? 'No Internet Connection' : 'Could not save',
+        offline
           ? 'Please check your internet connection and try again.'
           : (error?.message ?? 'Please try again.')
       );

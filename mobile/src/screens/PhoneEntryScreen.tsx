@@ -36,6 +36,18 @@ type Props = {
   onAuthSuccess: () => void;
 };
 
+// Only treat these specific Firebase/Firestore error codes as "offline".
+// Never match on message strings — they can contain words like "network"
+// for reasons unrelated to connectivity.
+function isOfflineError(error: any): boolean {
+  const code = error?.code ?? '';
+  return (
+    code === 'auth/network-request-failed' ||
+    code === 'unavailable' ||
+    code === 'failed-precondition'
+  );
+}
+
 export default function PhoneEntryScreen({ navigation, onAuthSuccess }: Props) {
   const [mode, setMode] = useState<Mode>('signin');
   const [digits, setDigits] = useState('');
@@ -69,21 +81,13 @@ export default function PhoneEntryScreen({ navigation, onAuthSuccess }: Props) {
         await signInWithPhonePassword(fullNumber, password);
         onAuthSuccess();
       } catch (error: any) {
-        const code = error?.code ?? '';
-        const msg = error?.message ?? '';
-        const isOffline =
-          code === 'auth/network-request-failed' ||
-          code === 'unavailable' ||
-          msg.includes('network') ||
-          msg.includes('offline') ||
-          msg.includes('client is offline');
-        if (isOffline) {
+        if (isOfflineError(error)) {
           Alert.alert(
             'No Internet Connection',
             'Could not reach the server. Please check your internet connection and try again.'
           );
         } else {
-          Alert.alert('Login failed', msg || 'Incorrect phone number or password.');
+          Alert.alert('Login failed', error?.message ?? 'Incorrect phone number or password.');
         }
       } finally {
         setLoading(false);
@@ -91,7 +95,7 @@ export default function PhoneEntryScreen({ navigation, onAuthSuccess }: Props) {
       return;
     }
 
-    // Register mode (resident one-time SMS OTP)
+    // Register mode
     setLoading(true);
     try {
       const exists = await checkUserExists(fullNumber);
@@ -107,15 +111,7 @@ export default function PhoneEntryScreen({ navigation, onAuthSuccess }: Props) {
       await sendOtp(fullNumber);
       navigation.navigate('OtpVerify', { phoneNumber: fullNumber, mode: 'register' });
     } catch (error: any) {
-      const code = error?.code ?? '';
-      const msg = error?.message ?? '';
-      const isOffline =
-        code === 'auth/network-request-failed' ||
-        code === 'unavailable' ||
-        msg.includes('network') ||
-        msg.includes('offline') ||
-        msg.includes('client is offline');
-      if (isOffline) {
+      if (isOfflineError(error)) {
         Alert.alert(
           'No Internet Connection',
           'Could not reach the server. Please check your internet connection and try again.'
@@ -123,7 +119,7 @@ export default function PhoneEntryScreen({ navigation, onAuthSuccess }: Props) {
       } else {
         Alert.alert(
           'Could not send code',
-          msg || 'Failed to send verification code. Please try again.'
+          error?.message ?? 'Failed to send verification code. Please try again.'
         );
       }
     } finally {
@@ -155,10 +151,17 @@ export default function PhoneEntryScreen({ navigation, onAuthSuccess }: Props) {
       await sendOtp(fullNumber);
       navigation.navigate('OtpVerify', { phoneNumber: fullNumber, mode: 'reset' });
     } catch (error: any) {
-      Alert.alert(
-        'Could not send code',
-        error?.message ?? 'Failed to send password reset code. Please try again.'
-      );
+      if (isOfflineError(error)) {
+        Alert.alert(
+          'No Internet Connection',
+          'Could not reach the server. Please check your internet connection and try again.'
+        );
+      } else {
+        Alert.alert(
+          'Could not send code',
+          error?.message ?? 'Failed to send password reset code. Please try again.'
+        );
+      }
     } finally {
       setLoading(false);
     }

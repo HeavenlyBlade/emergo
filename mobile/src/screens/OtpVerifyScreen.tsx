@@ -67,10 +67,10 @@ export default function OtpVerifyScreen({ navigation, route, onAuthSuccess }: Pr
       startCountdown();
       Alert.alert('Code sent', `A new code was sent to ${phoneNumber}`);
     } catch (error: any) {
-      const isNetwork = error?.code === 'auth/network-request-failed' || error?.message?.includes('network');
+      const offline = error?.code === 'auth/network-request-failed' || error?.code === 'unavailable';
       Alert.alert(
-        isNetwork ? 'No Internet Connection' : 'Could not resend',
-        isNetwork ? 'Please check your internet connection and try again.' : (error?.message ?? 'Please try again.')
+        offline ? 'No Internet Connection' : 'Could not resend',
+        offline ? 'Please check your internet connection and try again.' : (error?.message ?? 'Please try again.')
       );
     } finally {
       setResending(false);
@@ -94,10 +94,10 @@ export default function OtpVerifyScreen({ navigation, route, onAuthSuccess }: Pr
         onAuthSuccess();
       }
     } catch (error: any) {
-      const isNetwork = error?.code === 'auth/network-request-failed' || error?.message?.includes('network');
+      const offline = error?.code === 'auth/network-request-failed' || error?.code === 'unavailable';
       Alert.alert(
-        isNetwork ? 'No Internet Connection' : 'Verification failed',
-        isNetwork ? 'Please check your internet connection and try again.' : (error?.message ?? 'Please try again.')
+        offline ? 'No Internet Connection' : 'Verification failed',
+        offline ? 'Please check your internet connection and try again.' : (error?.message ?? 'Please try again.')
       );
     } finally {
       setLoading(false);
