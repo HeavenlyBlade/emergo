@@ -26,6 +26,8 @@ declare module 'firebase/firestore' {
   }
 
   export function getFirestore(app?: any): any;
+  export function initializeFirestore(app: any, settings: Record<string, any>, databaseId?: string): any;
+  export function memoryLocalCache(settings?: Record<string, any>): any;
   export function collection(firestore: any, path: string, ...pathSegments: string[]): any;
   export function doc(firestore: any, path: string, ...pathSegments: string[]): any;
   export function getDoc(reference: any): Promise<any>;
