@@ -27,6 +27,7 @@ import {
   signInWithPhonePassword,
   getUserRoleByPhone,
 } from '../services/authService';
+import { isFirebaseConfigured } from '../services/firebase';
 import { AuthStackParamList } from '../types';
 
 type Mode = 'register' | 'signin';
@@ -45,6 +46,25 @@ function isOfflineError(error: any): boolean {
     code === 'auth/network-request-failed' ||
     code === 'unavailable'
   );
+}
+
+function showRequestError(error: any, fallbackTitle: string, fallbackMessage: string) {
+  if (!isFirebaseConfigured) {
+    Alert.alert(
+      'Configuration Error',
+      'Firebase config (.env) was not included in this build. Please add EXPO_PUBLIC_FIREBASE_* to EAS environment variables and rebuild.'
+    );
+    return;
+  }
+  if (isOfflineError(error)) {
+    const detail = error?.message ? `\n\n(${error.code}: ${error.message})` : '';
+    Alert.alert(
+      'No Internet Connection',
+      `Could not reach the server. Please check your internet connection and try again.${detail}`
+    );
+    return;
+  }
+  Alert.alert(fallbackTitle, error?.message ?? fallbackMessage);
 }
 
 export default function PhoneEntryScreen({ navigation, onAuthSuccess }: Props) {
@@ -80,14 +100,7 @@ export default function PhoneEntryScreen({ navigation, onAuthSuccess }: Props) {
         await signInWithPhonePassword(fullNumber, password);
         onAuthSuccess();
       } catch (error: any) {
-        if (isOfflineError(error)) {
-          Alert.alert(
-            'No Internet Connection',
-            'Could not reach the server. Please check your internet connection and try again.'
-          );
-        } else {
-          Alert.alert('Login failed', error?.message ?? 'Incorrect phone number or password.');
-        }
+        showRequestError(error, 'Login failed', 'Incorrect phone number or password.');
       } finally {
         setLoading(false);
       }
@@ -110,17 +123,11 @@ export default function PhoneEntryScreen({ navigation, onAuthSuccess }: Props) {
       await sendOtp(fullNumber);
       navigation.navigate('OtpVerify', { phoneNumber: fullNumber, mode: 'register' });
     } catch (error: any) {
-      if (isOfflineError(error)) {
-        Alert.alert(
-          'No Internet Connection',
-          'Could not reach the server. Please check your internet connection and try again.'
-        );
-      } else {
-        Alert.alert(
-          'Could not send code',
-          error?.message ?? 'Failed to send verification code. Please try again.'
-        );
-      }
+      showRequestError(
+        error,
+        'Could not send code',
+        'Failed to send verification code. Please try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -150,17 +157,11 @@ export default function PhoneEntryScreen({ navigation, onAuthSuccess }: Props) {
       await sendOtp(fullNumber);
       navigation.navigate('OtpVerify', { phoneNumber: fullNumber, mode: 'reset' });
     } catch (error: any) {
-      if (isOfflineError(error)) {
-        Alert.alert(
-          'No Internet Connection',
-          'Could not reach the server. Please check your internet connection and try again.'
-        );
-      } else {
-        Alert.alert(
-          'Could not send code',
-          error?.message ?? 'Failed to send password reset code. Please try again.'
-        );
-      }
+      showRequestError(
+        error,
+        'Could not send code',
+        'Failed to send password reset code. Please try again.'
+      );
     } finally {
       setLoading(false);
     }

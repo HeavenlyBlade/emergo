@@ -19,6 +19,10 @@ const firebaseConfig = {
   appId:             process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
 };
 
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId
+);
+
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
 // Use memory-only cache (no persistence) and force HTTP long-polling.
@@ -32,8 +36,12 @@ function createFirestoreDb() {
       localCache: memoryLocalCache(),
       experimentalForceLongPolling: true,
     });
-  } catch {
+  } catch (err: any) {
     // Already initialized (e.g. Fast Refresh)
+    if (err?.code === 'failed-precondition' || String(err?.message).includes('already been started')) {
+      return getFirestore(app);
+    }
+    console.error('[firebase] initializeFirestore failed:', err);
     return getFirestore(app);
   }
 }
