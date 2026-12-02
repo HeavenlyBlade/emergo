@@ -21,12 +21,24 @@ const firebaseConfig = {
 
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
-// Use memory-only cache (no persistence) — the app is online-only.
-// This prevents "client is offline" errors on cold start when Firestore's
-// default IndexedDB/SQLite persistence layer hasn't loaded yet.
-export const db = getApps().length === 1
-  ? initializeFirestore(app, { localCache: memoryLocalCache() })
-  : getFirestore(app);
+// Use memory-only cache (no persistence) and force HTTP long-polling.
+// - memoryLocalCache(): prevents "client is offline" errors on cold start.
+// - experimentalForceLongPolling: true: required in React Native / Android
+//   because Firestore's default WebChannel streaming often fails or stalls
+//   on mobile networks, throwing [code=unavailable] ("client is offline").
+function createFirestoreDb() {
+  try {
+    return initializeFirestore(app, {
+      localCache: memoryLocalCache(),
+      experimentalForceLongPolling: true,
+    });
+  } catch {
+    // Already initialized (e.g. Fast Refresh)
+    return getFirestore(app);
+  }
+}
+
+export const db = createFirestoreDb();
 
 export default app;
 

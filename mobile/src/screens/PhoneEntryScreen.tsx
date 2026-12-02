@@ -43,8 +43,7 @@ function isOfflineError(error: any): boolean {
   const code = error?.code ?? '';
   return (
     code === 'auth/network-request-failed' ||
-    code === 'unavailable' ||
-    code === 'failed-precondition'
+    code === 'unavailable'
   );
 }
 

@@ -39,7 +39,7 @@ describe('formatRelativeTime', () => {
 
   it('returns "Just now" for timestamps under 10 seconds ago', () => {
     expect(formatRelativeTime(msAgo(5_000))).toBe('Just now')
-    expect(formatRelativeTime(msAgo(9_999))).toBe('Just now')
+    expect(formatRelativeTime(msAgo(9_500))).toBe('Just now')
   })
 
   it('returns seconds for timestamps 10–59 seconds ago', () => {

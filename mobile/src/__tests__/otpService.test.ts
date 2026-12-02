@@ -41,6 +41,7 @@ describe('generateAndSendOtp', () => {
   beforeEach(() => jest.clearAllMocks())
 
   it('stores a 6-digit code and sends an SMS', async () => {
+    mockGetDoc.mockResolvedValueOnce({ exists: () => false })
     mockSetDoc.mockResolvedValueOnce(undefined)
     mockSendSms.mockResolvedValueOnce(undefined)
 
@@ -56,6 +57,7 @@ describe('generateAndSendOtp', () => {
   it('uses a normalized phone number as the Firestore document key', async () => {
     // The OTP doc key must strip + and spaces so it matches the auth UID.
     // Bug found during simulation: phone with spaces produced a mismatched key.
+    mockGetDoc.mockResolvedValueOnce({ exists: () => false })
     mockSetDoc.mockResolvedValueOnce(undefined)
     mockSendSms.mockResolvedValueOnce(undefined)
 
