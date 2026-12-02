@@ -29,8 +29,10 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  Vibration,
   View,
 } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { Timestamp, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import * as Location from 'expo-location';
@@ -69,6 +71,86 @@ export default function TanodScreen() {
   const [profileModalVisible, setProfileModalVisible] = useState(false);
   const [editingName, setEditingName] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
+
+  // ── Incoming emergency alarm state ──────────────────────────────────────────
+  const [alarmIncident, setAlarmIncident] = useState<IncidentDocument | null>(null);
+  const knownIncidentIdsRef = useRef<Set<string>>(new Set());
+  const initialLoadDoneRef = useRef(false);
+  const alarmTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const alarmAutoStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const stopAlarm = () => {
+    if (alarmTimerRef.current) {
+      clearInterval(alarmTimerRef.current);
+      alarmTimerRef.current = null;
+    }
+    if (alarmAutoStopRef.current) {
+      clearTimeout(alarmAutoStopRef.current);
+      alarmAutoStopRef.current = null;
+    }
+    Vibration.cancel();
+    setAlarmIncident(null);
+  };
+
+  const fireResponderAlertSound = (inc: IncidentDocument) => {
+    const sev = inc.severity ? `${inc.severity.toUpperCase()} ` : '';
+    Notifications.scheduleNotificationAsync({
+      content: {
+        title: `New ${sev}Emergency Alert`,
+        body: inc.description || 'A resident needs immediate assistance!',
+        sound: 'default',
+        data: { incidentId: inc.id, type: 'new_incident' },
+      },
+      trigger:
+        Platform.OS === 'android'
+          ? ({ channelId: 'emergency-alerts' } as any)
+          : null,
+    }).catch(() => {});
+  };
+
+  const startAlarm = (inc: IncidentDocument) => {
+    stopAlarm();
+    setAlarmIncident(inc);
+    fireResponderAlertSound(inc);
+    Vibration.vibrate([0, 600, 300, 600], true);
+    // Repeat notification chime every 4 seconds until dismissed/responded
+    alarmTimerRef.current = setInterval(() => {
+      fireResponderAlertSound(inc);
+    }, 4000);
+    // Safety auto-stop after 2 minutes
+    alarmAutoStopRef.current = setTimeout(() => {
+      stopAlarm();
+    }, 120_000);
+  };
+
+  useEffect(() => {
+    Notifications.getPermissionsAsync().then(({ status }) => {
+      if (status !== 'granted') {
+        Notifications.requestPermissionsAsync().catch(() => {});
+      }
+    }).catch(() => {});
+    return () => {
+      stopAlarm();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!initialLoadDoneRef.current) {
+      initialLoadDoneRef.current = true;
+      incidents.forEach((inc) => knownIncidentIdsRef.current.add(inc.id));
+      return;
+    }
+
+    const newUnverified = incidents.find(
+      (inc) => inc.status === 'unverified' && !knownIncidentIdsRef.current.has(inc.id)
+    );
+    incidents.forEach((inc) => knownIncidentIdsRef.current.add(inc.id));
+
+    if (newUnverified) {
+      startAlarm(newUnverified);
+    }
+  }, [incidents, loading]);
 
   useEffect(() => {
     if (userDoc?.role !== 'tanod' && userDoc?.role !== 'responder') return;
@@ -315,6 +397,39 @@ export default function TanodScreen() {
           </TouchableOpacity>
         </View>
       </View>
+
+      {/* Incoming Emergency Alarm Banner */}
+      {alarmIncident && (
+        <View style={styles.alarmBanner}>
+          <View style={styles.alarmBannerInfo}>
+            <Text style={styles.alarmBannerTitle}>
+              NEW {alarmIncident.severity ? `${alarmIncident.severity.toUpperCase()} ` : ''}EMERGENCY ALERT
+            </Text>
+            <Text style={styles.alarmBannerBody} numberOfLines={2}>
+              {alarmIncident.description || 'A resident has sent an emergency alert.'}
+            </Text>
+          </View>
+          <View style={styles.alarmBannerActions}>
+            <TouchableOpacity
+              style={styles.alarmRespondBtn}
+              onPress={() => {
+                const targetId = alarmIncident.id;
+                stopAlarm();
+                setFilter('all');
+                setExpanded(targetId);
+              }}
+            >
+              <Text style={styles.alarmRespondText}>View</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.alarmDismissBtn}
+              onPress={stopAlarm}
+            >
+              <Text style={styles.alarmDismissText}>Stop Alarm</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {/* Alert badge */}
       {unverifiedCount > 0 && (
@@ -749,6 +864,52 @@ const styles = StyleSheet.create({
   profileSaveBtnText: {
     color: '#fff',
     fontSize: 15,
+    fontWeight: '700',
+  },
+  alarmBanner: {
+    backgroundColor: '#DC2626',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 10,
+  },
+  alarmBannerInfo: {
+    gap: 2,
+  },
+  alarmBannerTitle: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  alarmBannerBody: {
+    color: 'rgba(255,255,255,0.92)',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  alarmBannerActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  alarmRespondBtn: {
+    backgroundColor: '#fff',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  alarmRespondText: {
+    color: '#B91C1C',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  alarmDismissBtn: {
+    backgroundColor: 'rgba(0,0,0,0.25)',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  alarmDismissText: {
+    color: '#fff',
+    fontSize: 12,
     fontWeight: '700',
   },
 });
