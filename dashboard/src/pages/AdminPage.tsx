@@ -5,13 +5,23 @@
  * Clicking a row expands it to show the full incident details including photo.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MapPin, ChevronDown, ChevronUp } from 'lucide-react';
+import { collection, getDocs } from 'firebase/firestore';
+import { db } from '../services/firebase';
 import { useIncidents } from '../hooks/useIncidents';
 import { useAuth } from '../hooks/useAuth';
 import { STATUS_BG, STATUS_LABELS, formatFullDate, formatResponseTime } from '../utils/incidentUtils';
 import Sidebar from '../components/Sidebar';
 import type { IncidentDocument } from '../types';
+
+interface ResidentRecord {
+  uid: string;
+  displayName: string;
+  phoneNumber: string;
+  username?: string;
+  createdAt?: { toDate: () => Date };
+}
 
 const SEVERITY_BG: Record<string, string> = {
   light:    'bg-amber-100 text-amber-800',
@@ -23,6 +33,29 @@ export default function AdminPage() {
   const { incidents, loading } = useIncidents();
   const { userDoc } = useAuth();
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'incidents' | 'residents'>('incidents');
+  const [residents, setResidents] = useState<ResidentRecord[]>([]);
+  const [residentsLoading, setResidentsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      setResidentsLoading(true);
+      try {
+        const snap = await getDocs(collection(db, 'users'));
+        const list = snap.docs
+          .map((d) => ({ uid: d.id, ...d.data() } as ResidentRecord & { role?: string }))
+          .filter((u) => u.role === 'resident')
+          .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+        if (active) setResidents(list);
+      } catch {
+        // Keep empty state if read fails
+      } finally {
+        if (active) setResidentsLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
 
   const stats = {
     total:      incidents.length,
@@ -152,76 +185,145 @@ export default function AdminPage() {
         <div className="bg-white border-b px-6 py-4 flex items-center justify-between shrink-0">
           <div>
             <h1 className="text-xl font-bold text-gray-900">Records</h1>
-            <p className="text-sm text-gray-500">Incident history for Barangay Marketview</p>
+            <p className="text-sm text-gray-500">Incident history and resident records for Barangay Marketview</p>
           </div>
-          <div className="flex gap-2">
-            <button
-              onClick={handleReport}
-              className="bg-gray-700 hover:bg-gray-800 text-white text-sm font-semibold px-4 py-2 rounded-lg"
-            >
-              Report
-            </button>
-            <button
-              onClick={handleExport}
-              className="bg-red-700 hover:bg-red-800 text-white text-sm font-semibold px-4 py-2 rounded-lg"
-            >
-              Export CSV
-            </button>
-          </div>
-        </div>
-
-        {/* Stats */}
-        <div className="grid grid-cols-4 gap-4 p-6 shrink-0">
-          {[
-            { label: 'Total',      value: stats.total,      color: 'text-gray-900'  },
-            { label: 'Unverified', value: stats.unverified, color: 'text-amber-600' },
-            { label: 'Verified',   value: stats.verified,   color: 'text-green-600' },
-            { label: 'Resolved',   value: stats.resolved,   color: 'text-gray-500'  },
-          ].map((s) => (
-            <div key={s.label} className="bg-white rounded-xl border border-gray-200 p-4">
-              <p className="text-sm text-gray-500">{s.label}</p>
-              <p className={`text-3xl font-bold mt-1 ${s.color}`}>{s.value}</p>
+          {activeTab === 'incidents' && (
+            <div className="flex gap-2">
+              <button
+                onClick={handleReport}
+                className="bg-gray-700 hover:bg-gray-800 text-white text-sm font-semibold px-4 py-2 rounded-lg"
+              >
+                Report
+              </button>
+              <button
+                onClick={handleExport}
+                className="bg-red-700 hover:bg-red-800 text-white text-sm font-semibold px-4 py-2 rounded-lg"
+              >
+                Export CSV
+              </button>
             </div>
-          ))}
+          )}
         </div>
 
-        {/* Table */}
-        <div className="flex-1 overflow-auto px-6 pb-6">
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 border-b border-gray-200">
-                <tr>
-                  <th className="text-left px-4 py-3 font-semibold text-gray-600 w-8" />
-                  <th className="text-left px-4 py-3 font-semibold text-gray-600">Status</th>
-                  <th className="text-left px-4 py-3 font-semibold text-gray-600">Severity</th>
-                  <th className="text-left px-4 py-3 font-semibold text-gray-600">Reported At</th>
-                  <th className="text-left px-4 py-3 font-semibold text-gray-600">Description</th>
-                  <th className="text-left px-4 py-3 font-semibold text-gray-600">Photo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={6} className="text-center py-8 text-gray-400">Loading...</td>
-                  </tr>
-                ) : incidents.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="text-center py-8 text-gray-400">No records yet.</td>
-                  </tr>
-                ) : (
-                  incidents.map((incident) => (
-                    <IncidentRow
-                      key={incident.id}
-                      incident={incident}
-                      isExpanded={expanded === incident.id}
-                      onToggle={() => toggleRow(incident.id)}
-                    />
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+        {/* Tabs */}
+        <div className="bg-white border-b px-6 flex gap-1 shrink-0">
+          <button
+            onClick={() => setActiveTab('incidents')}
+            className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'incidents'
+                ? 'border-red-700 text-red-700'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            Incidents ({incidents.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('residents')}
+            className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'residents'
+                ? 'border-red-700 text-red-700'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            Residents ({residents.length})
+          </button>
         </div>
+
+        {activeTab === 'incidents' ? (
+          <>
+            {/* Stats */}
+            <div className="grid grid-cols-4 gap-4 p-6 shrink-0">
+              {[
+                { label: 'Total',      value: stats.total,      color: 'text-gray-900'  },
+                { label: 'Unverified', value: stats.unverified, color: 'text-amber-600' },
+                { label: 'Verified',   value: stats.verified,   color: 'text-green-600' },
+                { label: 'Resolved',   value: stats.resolved,   color: 'text-gray-500'  },
+              ].map((s) => (
+                <div key={s.label} className="bg-white rounded-xl border border-gray-200 p-4">
+                  <p className="text-sm text-gray-500">{s.label}</p>
+                  <p className={`text-3xl font-bold mt-1 ${s.color}`}>{s.value}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Table */}
+            <div className="flex-1 overflow-auto px-6 pb-6">
+              <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-50 border-b border-gray-200">
+                    <tr>
+                      <th className="text-left px-4 py-3 font-semibold text-gray-600 w-8" />
+                      <th className="text-left px-4 py-3 font-semibold text-gray-600">Status</th>
+                      <th className="text-left px-4 py-3 font-semibold text-gray-600">Severity</th>
+                      <th className="text-left px-4 py-3 font-semibold text-gray-600">Reported At</th>
+                      <th className="text-left px-4 py-3 font-semibold text-gray-600">Description</th>
+                      <th className="text-left px-4 py-3 font-semibold text-gray-600">Photo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loading ? (
+                      <tr>
+                        <td colSpan={6} className="text-center py-8 text-gray-400">Loading...</td>
+                      </tr>
+                    ) : incidents.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="text-center py-8 text-gray-400">No records yet.</td>
+                      </tr>
+                    ) : (
+                      incidents.map((incident) => (
+                        <IncidentRow
+                          key={incident.id}
+                          incident={incident}
+                          isExpanded={expanded === incident.id}
+                          onToggle={() => toggleRow(incident.id)}
+                        />
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="flex-1 overflow-auto p-6">
+            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 border-b border-gray-200">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-semibold text-gray-600">Display Name</th>
+                    <th className="text-left px-4 py-3 font-semibold text-gray-600">Phone Number</th>
+                    <th className="text-left px-4 py-3 font-semibold text-gray-600">Username</th>
+                    <th className="text-left px-4 py-3 font-semibold text-gray-600">Registered</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {residentsLoading ? (
+                    <tr>
+                      <td colSpan={4} className="text-center py-8 text-gray-400">Loading...</td>
+                    </tr>
+                  ) : residents.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="text-center py-8 text-gray-400">No residents registered yet.</td>
+                    </tr>
+                  ) : (
+                    residents.map((r) => (
+                      <tr key={r.uid} className="border-b border-gray-100 hover:bg-gray-50">
+                        <td className="px-4 py-3 text-gray-700 font-medium">{r.displayName || '—'}</td>
+                        <td className="px-4 py-3 text-gray-500">{r.phoneNumber || '—'}</td>
+                        <td className="px-4 py-3 font-mono text-gray-700">
+                          {r.username || <span className="text-gray-400 italic font-sans text-xs">—</span>}
+                        </td>
+                        <td className="px-4 py-3 text-gray-500">
+                          {r.createdAt ? r.createdAt.toDate().toLocaleDateString() : '—'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

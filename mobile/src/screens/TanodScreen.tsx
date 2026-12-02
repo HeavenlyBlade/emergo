@@ -17,18 +17,22 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   Image,
   Linking,
+  Modal,
   Platform,
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Timestamp } from 'firebase/firestore';
+import { Timestamp, doc, updateDoc } from 'firebase/firestore';
+import { db } from '../services/firebase';
 import * as Location from 'expo-location';
 import { useAuth } from '../hooks/useAuth';
 import { useIncidents } from '../hooks/useIncidents';
@@ -62,6 +66,9 @@ export default function TanodScreen() {
 
   const locationSubRef = useRef<Location.LocationSubscription | null>(null);
   const [broadcastEnabled, setBroadcastEnabled] = useState(true);
+  const [profileModalVisible, setProfileModalVisible] = useState(false);
+  const [editingName, setEditingName] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
 
   useEffect(() => {
     if (userDoc?.role !== 'tanod' && userDoc?.role !== 'responder') return;
@@ -130,6 +137,31 @@ export default function TanodScreen() {
   const handleSignOut = async () => {
     await signOut();
     refresh();
+  };
+
+  const handleOpenProfile = () => {
+    setEditingName(userDoc?.displayName ?? '');
+    setProfileModalVisible(true);
+  };
+
+  const handleSaveProfile = async () => {
+    if (!uid || !editingName.trim()) return;
+    setSavingProfile(true);
+    try {
+      await updateDoc(doc(db, 'users', uid), { displayName: editingName.trim() });
+      setProfileModalVisible(false);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message ?? 'Could not save profile.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const getInitials = (name?: string) => {
+    if (!name) return '?';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0][0].toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   };
 
   const renderIncident = ({ item }: { item: IncidentDocument }) => {
@@ -263,6 +295,14 @@ export default function TanodScreen() {
         </View>
         <View style={styles.headerRight}>
           <TouchableOpacity
+            style={styles.avatarBtn}
+            onPress={handleOpenProfile}
+            activeOpacity={0.75}
+            accessibilityLabel="View or edit profile"
+          >
+            <Text style={styles.avatarText}>{getInitials(userDoc?.displayName)}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
             style={[styles.toggleBtn, broadcastEnabled ? styles.toggleBtnActive : styles.toggleBtnInactive]}
             onPress={() => setBroadcastEnabled(!broadcastEnabled)}
           >
@@ -332,6 +372,89 @@ export default function TanodScreen() {
           </Text>
         }
       />
+
+      {/* Profile Modal */}
+      <Modal
+        visible={profileModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setProfileModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>My Profile</Text>
+              <TouchableOpacity
+                onPress={() => setProfileModalVisible(false)}
+                style={styles.modalCloseBtn}
+              >
+                <Text style={styles.modalCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.profileAvatarLarge}>
+              <Text style={styles.profileAvatarLargeText}>
+                {getInitials(userDoc?.displayName)}
+              </Text>
+            </View>
+
+            <View style={styles.profileField}>
+              <Text style={styles.profileFieldLabel}>Display Name</Text>
+              <TextInput
+                style={styles.profileInput}
+                value={editingName}
+                onChangeText={setEditingName}
+                placeholder="Enter your name"
+                placeholderTextColor="#9CA3AF"
+                maxLength={60}
+                autoCapitalize="words"
+              />
+            </View>
+
+            <View style={styles.profileField}>
+              <Text style={styles.profileFieldLabel}>Phone Number</Text>
+              <View style={styles.profileReadOnly}>
+                <Text style={styles.profileReadOnlyText}>
+                  {userDoc?.phoneNumber || '—'}
+                </Text>
+                <Text style={styles.profileReadOnlyHint}>Cannot be changed</Text>
+              </View>
+            </View>
+
+            <View style={styles.profileField}>
+              <Text style={styles.profileFieldLabel}>Role</Text>
+              <View style={styles.profileRoleBadge}>
+                <Text style={styles.profileRoleBadgeText}>
+                  {userDoc?.role === 'responder' ? 'Responder' : 'Tanod'}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.profileField}>
+              <Text style={styles.profileFieldLabel}>Barangay</Text>
+              <View style={styles.profileReadOnly}>
+                <Text style={styles.profileReadOnlyText}>Barangay Marketview</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={[
+                styles.profileSaveBtn,
+                (!editingName.trim() || savingProfile) && styles.profileSaveBtnDisabled,
+              ]}
+              onPress={handleSaveProfile}
+              disabled={!editingName.trim() || savingProfile}
+              activeOpacity={0.8}
+            >
+              {savingProfile ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Text style={styles.profileSaveBtnText}>Save Changes</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -499,5 +622,133 @@ const styles = StyleSheet.create({
   },
   toggleBtnTextInactive: {
     color: '#6B7280',
+  },
+  avatarBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#D32F2F',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  modalCloseBtn: {
+    padding: 6,
+  },
+  modalCloseText: {
+    fontSize: 18,
+    color: '#6B7280',
+    fontWeight: '700',
+  },
+  profileAvatarLarge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#D32F2F',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    marginBottom: 20,
+  },
+  profileAvatarLargeText: {
+    color: '#fff',
+    fontSize: 26,
+    fontWeight: '800',
+  },
+  profileField: {
+    gap: 4,
+    marginBottom: 14,
+  },
+  profileFieldLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#6B7280',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  profileInput: {
+    borderWidth: 1.5,
+    borderColor: '#D1D5DB',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: '#111',
+    backgroundColor: '#fff',
+  },
+  profileReadOnly: {
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: '#F9FAFB',
+    gap: 2,
+  },
+  profileReadOnlyText: {
+    fontSize: 15,
+    color: '#374151',
+    fontWeight: '500',
+  },
+  profileReadOnlyHint: {
+    fontSize: 11,
+    color: '#9CA3AF',
+  },
+  profileRoleBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#EFF6FF',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  profileRoleBadgeText: {
+    fontSize: 13,
+    color: '#1D4ED8',
+    fontWeight: '700',
+  },
+  profileSaveBtn: {
+    marginTop: 6,
+    backgroundColor: '#D32F2F',
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  profileSaveBtnDisabled: {
+    opacity: 0.5,
+  },
+  profileSaveBtnText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '700',
   },
 });

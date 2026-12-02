@@ -33,6 +33,7 @@ import { Timestamp, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { useAuth } from '../hooks/useAuth';
 import { useLocation } from '../hooks/useLocation';
+import { signOut } from '../services/authService';
 import { submitEmergencyAlert, subscribeToMyIncidents } from '../services/incidentService';
 import {
   STATUS_COLORS,
@@ -52,7 +53,7 @@ const SEVERITY_OPTIONS: { value: Severity; label: string; color: string; bg: str
 
 export default function AlertScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList, 'Alert'>>();
-  const { uid, userDoc } = useAuth();
+  const { uid, userDoc, refresh } = useAuth();
   const { coords, loading: locationLoading, error: locationError } = useLocation();
   const [submitting, setSubmitting] = useState(false);
   const [incidents, setIncidents] = useState<IncidentDocument[]>([]);
@@ -311,6 +312,11 @@ export default function AlertScreen() {
     }
   };
 
+  const handleSignOut = async () => {
+    await signOut();
+    refresh();
+  };
+
   // ─── Avatar initials helper ─────────────────────────────────────────────────
   const getInitials = (name?: string) => {
     if (!name) return '?';
@@ -352,6 +358,9 @@ export default function AlertScreen() {
                 </Text>
               </View>
             )}
+          </TouchableOpacity>
+          <TouchableOpacity onPress={handleSignOut} activeOpacity={0.75} accessibilityLabel="Sign out">
+            <Text style={styles.signOutText}>Sign out</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -1148,6 +1157,11 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#D32F2F',
     letterSpacing: 0.5,
+  },
+  signOutText: {
+    color: '#EF4444',
+    fontSize: 13,
+    fontWeight: '600',
   },
   notifBellBtn: {
     position: 'relative',
